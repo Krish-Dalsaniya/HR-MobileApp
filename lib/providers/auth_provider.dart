@@ -53,7 +53,11 @@ class AuthProvider extends ChangeNotifier {
       }
       final data = await _api.post(
         ApiConfig.login,
-        body: {'email': email.trim(), 'password': password},
+        body: {
+          'email': email.trim(),
+          'password': password,
+          'rememberMe': true,
+        },
       );
 
       if (data is Map<String, dynamic>) {
