@@ -206,7 +206,17 @@ class ApiClient {
   }
 
   Future<dynamic> _handleResponse(http.Response response) async {
-    final decoded = response.body.isNotEmpty ? jsonDecode(response.body) : {};
+    dynamic decoded = {};
+    if (response.body.isNotEmpty) {
+      try {
+        decoded = jsonDecode(response.body);
+      } catch (_) {
+        throw ApiException(
+          'Unexpected server response (${response.statusCode})',
+          response.statusCode,
+        );
+      }
+    }
     if (response.statusCode >= 200 && response.statusCode < 300) {
       await _captureAuthTokens(response, decoded);
       if (decoded is Map<String, dynamic> && decoded.containsKey('data')) {
