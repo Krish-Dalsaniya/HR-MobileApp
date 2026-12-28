@@ -16,6 +16,7 @@ class ApiException implements Exception {
 class ApiClient {
   static const _tokenKey = 'hr_access_token';
   static const _baseUrlKey = 'hr_base_url';
+  static String? _cachedToken;
 
   Future<String> getBaseUrl() async {
     final prefs = await SharedPreferences.getInstance();
@@ -29,16 +30,22 @@ class ApiClient {
   }
 
   Future<String?> getToken() async {
+    if (_cachedToken != null && _cachedToken!.isNotEmpty) {
+      return _cachedToken;
+    }
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_tokenKey);
+    _cachedToken = prefs.getString(_tokenKey);
+    return _cachedToken;
   }
 
   Future<void> saveToken(String token) async {
+    _cachedToken = token;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_tokenKey, token);
   }
 
   Future<void> clearToken() async {
+    _cachedToken = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_tokenKey);
   }

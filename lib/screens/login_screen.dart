@@ -1,9 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../config/api_config.dart';
 import '../providers/auth_provider.dart';
-import '../services/api_client.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,10 +14,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
-  final _serverUrlController = TextEditingController();
   bool _obscurePassword = true;
-  bool _rememberMe = false;
-  bool _showServerConfig = false;
 
   static const _accentOrange = Color(0xFFF95D14);
   static const _textDark = Color(0xFF1E293B);
@@ -28,23 +23,9 @@ class _LoginScreenState extends State<LoginScreen> {
   static const _inputBorder = Color(0xFFE7DFD3);
 
   @override
-  void initState() {
-    super.initState();
-    _loadServerUrl();
-  }
-
-  Future<void> _loadServerUrl() async {
-    final url = await ApiClient().getBaseUrl();
-    if (mounted) {
-      _serverUrlController.text = url;
-    }
-  }
-
-  @override
   void dispose() {
     _emailController.dispose();
     _passwordController.dispose();
-    _serverUrlController.dispose();
     super.dispose();
   }
 
@@ -54,7 +35,6 @@ class _LoginScreenState extends State<LoginScreen> {
     final success = await auth.login(
       _emailController.text,
       _passwordController.text,
-      serverUrl: _serverUrlController.text,
     );
     if (!success && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -64,12 +44,6 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       );
     }
-  }
-
-  void _showInfoMessage(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    );
   }
 
   @override
@@ -195,34 +169,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 18),
 
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'PASSWORD',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w800,
-                                      color: _textDark,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: () => _showInfoMessage(
-                                      'Contact your HR administrator to reset your password.',
-                                    ),
-                                    child: const Text(
-                                      'FORGOT PASSWORD?',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: _accentOrange,
-                                        letterSpacing: 0.4,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              const Text(
+                                'PASSWORD',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: _textDark,
+                                  letterSpacing: 0.6,
+                                ),
                               ),
                               const SizedBox(height: 8),
                               TextFormField(
@@ -248,58 +202,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     ? 'Password is required'
                                     : null,
                               ),
-                              const SizedBox(height: 14),
-
-                              // Remember Me
-                              InkWell(
-                                onTap: () => setState(
-                                  () => _rememberMe = !_rememberMe,
-                                ),
-                                borderRadius: BorderRadius.circular(8),
-                                child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 4),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Container(
-                                        width: 20,
-                                        height: 20,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: _rememberMe
-                                              ? _accentOrange
-                                              : _inputFill,
-                                          border: Border.all(
-                                            color: _rememberMe
-                                                ? _accentOrange
-                                                : _inputBorder,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                        child: _rememberMe
-                                            ? const Icon(
-                                                Icons.check_rounded,
-                                                size: 13,
-                                                color: Colors.white,
-                                              )
-                                            : null,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      const Text(
-                                        'REMEMBER ME',
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.w700,
-                                          color: _textMuted,
-                                          letterSpacing: 0.5,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 18),
+                              const SizedBox(height: 22),
 
                               // SIGN IN -> Button
                               FilledButton(
@@ -345,70 +248,6 @@ class _LoginScreenState extends State<LoginScreen> {
                                         ],
                                       ),
                               ),
-                              const SizedBox(height: 18),
-
-                              // Register link
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Text(
-                                    "DON'T HAVE AN ACCOUNT? ",
-                                    style: TextStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w600,
-                                      color: _textMuted,
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: () => _showInfoMessage(
-                                      'Account registration is managed by your HR administrator.',
-                                    ),
-                                    child: const Text(
-                                      'REGISTER',
-                                      style: TextStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: _accentOrange,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-
-                              // Discreet Server Config toggle
-                              const SizedBox(height: 8),
-                              Center(
-                                child: TextButton.icon(
-                                  onPressed: () => setState(
-                                    () =>
-                                        _showServerConfig = !_showServerConfig,
-                                  ),
-                                  icon: const Icon(
-                                    Icons.tune_rounded,
-                                    size: 14,
-                                    color: _textMuted,
-                                  ),
-                                  label: Text(
-                                    _showServerConfig
-                                        ? 'Hide Server Config'
-                                        : 'Server Config',
-                                    style: const TextStyle(
-                                      fontSize: 11.5,
-                                      color: _textMuted,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              if (_showServerConfig) ...[
-                                const SizedBox(height: 4),
-                                TextFormField(
-                                  controller: _serverUrlController,
-                                  decoration: _warmInputDecoration(
-                                    hintText: ApiConfig.defaultBaseUrl,
-                                    prefixIcon: Icons.dns_outlined,
-                                  ),
-                                ),
-                              ],
                             ],
                           ),
                         ),
