@@ -9,12 +9,12 @@ class ApiConfig {
   static const String me = '/auth/me';
   static const String refresh = '/auth/refresh';
 
-  // HR Dashboard & TeamOffice
+  // HR Dashboard & TeamOffice (mounted at /api/hr/timeoffice in backend)
   static const String hrDashboardMetrics = '/hr/dashboard/metrics';
-  static const String teamOfficeMonthlyAttendance = '/hr/teamoffice/attendance/monthly';
-  static const String myTeamOfficeMonthlyAttendance = '/hr/teamoffice/attendance/my-monthly';
-  static const String teamOfficeLivePunches = '/hr/teamoffice/attendance/live';
-  static const String teamOfficeEmployees = '/hr/teamoffice/masters/employees';
+  static const String teamOfficeMonthlyAttendance = '/hr/timeoffice/attendance/monthly';
+  static const String myTeamOfficeMonthlyAttendance = '/hr/timeoffice/attendance/my-monthly';
+  static const String teamOfficeLivePunches = '/hr/timeoffice/attendance/live';
+  static const String teamOfficeEmployees = '/hr/timeoffice/masters/employees';
 
   // Attendance
   static const String attendance = '/hr/attendance';

@@ -1,6 +1,6 @@
 {
-    "name": "hr_mobile_app",
-    "short_name": "hr_mobile_app",
+    "name": "Crudex HR App",
+    "short_name": "Crudex HR App",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
