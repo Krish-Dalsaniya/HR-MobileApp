@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
+import 'closures_screen.dart';
 import 'employees_screen.dart';
+import 'holidays_screen.dart';
 import 'leaves_screen.dart';
 import 'payroll_screen.dart';
+import 'regularization_screen.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
@@ -68,6 +71,42 @@ class MoreScreen extends StatelessWidget {
                 subtitle: const Text('Apply for leave & view leave history'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _openPage(context, 'Leave Management', const LeavesScreen()),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined, color: Color(0xFF4F46E5)),
+                title: const Text('Regularization & Permission'),
+                subtitle: const Text('On Duty, Waiver, Regularization & Out of Office'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openPage(
+                  context,
+                  'Regularization & Permission',
+                  const RegularizationScreen(),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.calendar_month_rounded, color: Color(0xFF4F46E5)),
+                title: const Text('Company Holidays'),
+                subtitle: const Text('View & manage official holiday roaster'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openPage(
+                  context,
+                  'Company Holidays',
+                  const HolidaysScreen(),
+                ),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.check_box_outlined, color: Color(0xFF059669)),
+                title: const Text('Closure Management'),
+                subtitle: const Text('Daily work reporting & closure tracking'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _openPage(
+                  context,
+                  'Closure Management',
+                  const ClosuresScreen(),
+                ),
               ),
               if (auth.isHrOrAdmin) ...[
                 const Divider(height: 1),

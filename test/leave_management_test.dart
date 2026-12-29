@@ -208,15 +208,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('December 2026'), findsOneWidget);
-    expect(find.text('Regularization'), findsOneWidget);
+    expect(find.text('Regularization'), findsNothing);
     expect(find.text('View Leave List for 28 Dec 2026'), findsOneWidget);
 
-    // Tap day 4 to open Leaves on 4 Dec 2026 bottom sheet
+    // Tap day 4 to open Leaves on 4 Dec 2026 bottom sheet (only Naresh Paid Leave, no Waiver)
     await tester.tap(find.text('4').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Leaves on 4 Dec 2026'), findsOneWidget);
-    expect(find.text('Dept: Software'), findsWidgets);
+    expect(find.text('Dept: Software'), findsOneWidget);
+    expect(find.text('Forgot punch'), findsNothing);
 
     // Close bottom sheet
     await tester.tap(find.byIcon(Icons.close_rounded));
@@ -231,6 +232,8 @@ void main() {
     expect(find.text('Aditya Gohil — Leave Balance (2026)'), findsOneWidget);
     expect(find.text('Paid Leave'), findsOneWidget);
     expect(find.text('Sick Leave'), findsOneWidget);
+    expect(find.text('Waiver'), findsNothing);
+    expect(find.text('WVR'), findsNothing);
 
     // Drill down into Paid Leave (PL)
     await tester.tap(find.text('Paid Leave'));
@@ -272,7 +275,9 @@ void main() {
     expect(find.text('MY LEAVE ENTITLEMENTS & BALANCES'), findsOneWidget);
     expect(find.text('Paid Leave'), findsOneWidget);
     expect(find.text('Sick Leave'), findsOneWidget);
-    expect(find.text('MY LEAVE APPLICATIONS (5)'), findsOneWidget);
+    expect(find.text('Waiver'), findsNothing);
+    expect(find.text('Forgot punch'), findsNothing);
+    expect(find.text('MY LEAVE APPLICATIONS (4)'), findsOneWidget);
 
     // Open Apply for Leave bottom sheet
     await tester.tap(find.text('APPLY FOR LEAVE'));
@@ -281,9 +286,10 @@ void main() {
     expect(find.text('Full Day'), findsNWidgets(2));
     expect(find.text('SUBMIT REQUEST'), findsOneWidget);
 
-    // Switch to Sick Leave -> attachment is compulsory
+    // Verify Waiver is not in the Leave Type dropdown, then select Sick Leave
     await tester.tap(find.text('Paid Leave').last);
     await tester.pumpAndSettle();
+    expect(find.text('Waiver'), findsNothing);
     await tester.tap(find.text('Sick Leave').last);
     await tester.pumpAndSettle();
 

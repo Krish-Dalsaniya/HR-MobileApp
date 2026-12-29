@@ -544,7 +544,7 @@ Future<void> showLeavesOnDateSheet(
                 const Padding(
                   padding: EdgeInsets.all(32),
                   child: Text(
-                    'No leaves or waivers scheduled on this date.',
+                    'No leaves scheduled on this date.',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
                 )
@@ -703,7 +703,6 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
         final bal = balancesByType?[leaveType];
         final isSick = leaveType == 'Sick Leave';
         final isComp = leaveType == 'Compensatory Leave';
-        final isWaiver = leaveType == 'Waiver';
 
         return Container(
           padding: EdgeInsets.only(bottom: bottomInset),
@@ -788,19 +787,12 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
                         value: 'LOP (Loss Of Pay)',
                         child: Text('LOP (Loss Of Pay)'),
                       ),
-                      DropdownMenuItem(
-                        value: 'Waiver',
-                        child: Text('Waiver'),
-                      ),
                     ],
                     onChanged: (v) {
                       if (v != null) {
                         setDialogState(() {
                           leaveType = v;
                           validationError = null;
-                          if (leaveType == 'Waiver') {
-                            endDate = startDate;
-                          }
                         });
                       }
                     },
@@ -843,7 +835,7 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
                             if (picked != null) {
                               setDialogState(() {
                                 startDate = picked;
-                                if (isWaiver || endDate.isBefore(startDate)) {
+                                if (endDate.isBefore(startDate)) {
                                   endDate = startDate;
                                 }
                               });
@@ -868,19 +860,17 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
                       const SizedBox(width: 10),
                       Expanded(
                         child: InkWell(
-                          onTap: isWaiver
-                              ? null
-                              : () async {
-                                  final picked = await showDatePicker(
-                                    context: ctx,
-                                    initialDate: endDate,
-                                    firstDate: startDate,
-                                    lastDate: DateTime(2032),
-                                  );
-                                  if (picked != null) {
-                                    setDialogState(() => endDate = picked);
-                                  }
-                                },
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: endDate,
+                              firstDate: startDate,
+                              lastDate: DateTime(2032),
+                            );
+                            if (picked != null) {
+                              setDialogState(() => endDate = picked);
+                            }
+                          },
                           borderRadius: BorderRadius.circular(12),
                           child: InputDecorator(
                             decoration: const InputDecoration(
@@ -899,74 +889,72 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
                       ),
                     ],
                   ),
-                  if (!isWaiver) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: startSession,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: startSession,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
                             ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'Full Day',
-                                child: Text('Full Day'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Session 1',
-                                child: Text('Session 1'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Session 2',
-                                child: Text('Session 2'),
-                              ),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) {
-                                setDialogState(() => startSession = v);
-                              }
-                            },
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: DropdownButtonFormField<String>(
-                            initialValue: endSession,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Full Day',
+                              child: Text('Full Day'),
                             ),
-                            items: const [
-                              DropdownMenuItem(
-                                value: 'Full Day',
-                                child: Text('Full Day'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Session 1',
-                                child: Text('Session 1'),
-                              ),
-                              DropdownMenuItem(
-                                value: 'Session 2',
-                                child: Text('Session 2'),
-                              ),
-                            ],
-                            onChanged: (v) {
-                              if (v != null) setDialogState(() => endSession = v);
-                            },
-                          ),
+                            DropdownMenuItem(
+                              value: 'Session 1',
+                              child: Text('Session 1'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Session 2',
+                              child: Text('Session 2'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setDialogState(() => startSession = v);
+                            }
+                          },
                         ),
-                      ],
-                    ),
-                  ],
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: endSession,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 10,
+                            ),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: 'Full Day',
+                              child: Text('Full Day'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Session 1',
+                              child: Text('Session 1'),
+                            ),
+                            DropdownMenuItem(
+                              value: 'Session 2',
+                              child: Text('Session 2'),
+                            ),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setDialogState(() => endSession = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                   if (isComp) ...[
                     const SizedBox(height: 12),
                     InkWell(
@@ -996,7 +984,7 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
                       ),
                     ),
                   ],
-                  if (isComp || isWaiver) ...[
+                  if (isComp) ...[
                     const SizedBox(height: 10),
                     Row(
                       children: [
@@ -1148,14 +1136,10 @@ Future<Map<String, dynamic>?> showApplyLeaveDialog(
       'leaveType': leaveType,
       'startDate': DateFormat('yyyy-MM-dd').format(startDate),
       'endDate': DateFormat('yyyy-MM-dd').format(endDate),
-      'startSession': leaveType == 'Waiver' ? 'Full Day' : startSession,
-      'endSession': leaveType == 'Waiver' ? 'Full Day' : endSession,
+      'startSession': startSession,
+      'endSession': endSession,
       'reason': reason,
       if (attachment.isNotEmpty) 'attachmentUrl': attachment,
-      if (leaveType == 'Waiver') ...{
-        'startTime': '${fmtTime(startTime)}:00',
-        'endTime': '${fmtTime(endTime)}:00',
-      },
       if (leaveType == 'Compensatory Leave') ...{
         if (compForDate != null)
           'compensatoryForDate': DateFormat('yyyy-MM-dd').format(compForDate!),

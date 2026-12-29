@@ -53,7 +53,6 @@ class _EmployeeLeaveViewState extends State<EmployeeLeaveView> {
     try {
       final results = await Future.wait([
         _api.get(ApiConfig.myLeaveHistory).catchError((_) => []),
-        _api.get(ApiConfig.myRegularizations).catchError((_) => []),
         _api.get(ApiConfig.leaveBalances).catchError((_) => []),
       ]);
 
@@ -63,19 +62,16 @@ class _EmployeeLeaveViewState extends State<EmployeeLeaveView> {
         results[0],
         ['data', 'requests', 'leaves', 'records', 'rows'],
       );
-      final regRows = extractMapList(
-        results[1],
-        ['data', 'requests', 'regularizations', 'records', 'rows'],
-      );
       final balRows = extractMapList(
-        results[2],
+        results[1],
         ['data', 'balances', 'summary', 'rows'],
       );
 
-      final parsed = <LeaveRecord>[
-        ...leaveRows.map((m) => LeaveRecord.fromMap(m)),
-        ...regRows.map((m) => LeaveRecord.fromMap(m, isRegularization: true)),
-      ]..sort((a, b) => b.startDateIso.compareTo(a.startDateIso));
+      final parsed = leaveRows
+          .map((m) => LeaveRecord.fromMap(m))
+          .where((l) => !l.isWaiver)
+          .toList()
+        ..sort((a, b) => b.startDateIso.compareTo(a.startDateIso));
 
       setState(() {
         _myLeaves = parsed;
@@ -99,7 +95,6 @@ class _EmployeeLeaveViewState extends State<EmployeeLeaveView> {
       ('EML', 'Emergency Leave', 'ANNUAL', 3, Color(0xFFEA580C), Color(0xFFFFEDD5)),
       ('CL', 'Compensatory Leave', 'ANNUAL', 0, Color(0xFF2563EB), Color(0xFFDBEAFE)),
       ('LOP', 'LOP (Loss Of Pay)', 'ANNUAL', 0, Color(0xFF2563EB), Color(0xFFDBEAFE)),
-      ('WVR', 'Waiver', 'MONTHLY', 3, Color(0xFF7C3AED), Color(0xFFEDE9FE)),
     ];
 
     final apiMap = <String, LeaveBalanceRow>{

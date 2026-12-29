@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/api_config.dart';
@@ -26,6 +26,15 @@ class ApiClient {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_baseUrlKey);
     if (saved == null || saved.isEmpty) {
+      return ApiConfig.defaultBaseUrl;
+    }
+    // Prevent stale cached URLs from overriding debug (local) vs release (server) defaults
+    final isLocalSaved =
+        saved.contains('localhost') || saved.contains('10.0.2.2');
+    if (kDebugMode && !isLocalSaved) {
+      return ApiConfig.defaultBaseUrl;
+    }
+    if (!kDebugMode && isLocalSaved) {
       return ApiConfig.defaultBaseUrl;
     }
     // Upgrade stale http://internal.crudexcontrols.com to https:// to avoid redirect stripping Authorization
@@ -196,6 +205,16 @@ class ApiClient {
     return _sendWithRetry(
       endpoint,
       (h) => http.put(uri, headers: h, body: encoded),
+    );
+  }
+
+  Future<dynamic> patch(String endpoint, {Map<String, dynamic>? body}) async {
+    final baseUrl = await getBaseUrl();
+    final uri = Uri.parse('$baseUrl$endpoint');
+    final encoded = body != null ? jsonEncode(body) : null;
+    return _sendWithRetry(
+      endpoint,
+      (h) => http.patch(uri, headers: h, body: encoded),
     );
   }
 

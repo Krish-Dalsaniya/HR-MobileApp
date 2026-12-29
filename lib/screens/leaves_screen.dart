@@ -61,7 +61,7 @@ class _LeavesScreenState extends State<LeavesScreen> {
   _EmployeePeriodMode _periodMode = _EmployeePeriodMode.year;
   late DateTime _periodAnchor;
   DateTimeRange? _periodRange;
-  String _employeeSubTab = 'Overview'; // Overview | PL | SL | EML | LOP | WVR | CL | All
+  String _employeeSubTab = 'Overview'; // Overview | PL | SL | EML | LOP | CL | All
   late int _historyYear;
 
   @override
@@ -106,9 +106,6 @@ class _LeavesScreenState extends State<LeavesScreen> {
             .get(isManager ? ApiConfig.allLeaveRequests : ApiConfig.myLeaveHistory)
             .catchError((_) => []),
         _api.get(ApiConfig.myLeaveHistory).catchError((_) => []),
-        _api
-            .get(isManager ? ApiConfig.regularizations : ApiConfig.myRegularizations)
-            .catchError((_) => []),
         _api.get(ApiConfig.employees).catchError((_) => []),
         _api.get(ApiConfig.holidays).catchError((_) => []),
         _api.get(ApiConfig.leaveBalances).catchError((_) => []),
@@ -124,25 +121,22 @@ class _LeavesScreenState extends State<LeavesScreen> {
         results[1],
         ['data', 'requests', 'leaves', 'records', 'rows'],
       );
-      final regRows = extractMapList(
-        results[2],
-        ['data', 'requests', 'regularizations', 'records', 'rows'],
-      );
-      final empRows = extractMapList(results[3]);
-      final holRows = extractMapList(results[4]);
+      final empRows = extractMapList(results[2]);
+      final holRows = extractMapList(results[3]);
       final balRows = extractMapList(
-        results[5],
+        results[4],
         ['data', 'balances', 'summary', 'rows'],
       );
 
-      final parsedLeaves = <LeaveRecord>[
-        ...leaveRows.map((m) => LeaveRecord.fromMap(m)),
-        ...regRows.map((m) => LeaveRecord.fromMap(m, isRegularization: true)),
-      ];
-      parsedLeaves.sort((a, b) => b.startDateIso.compareTo(a.startDateIso));
+      final parsedLeaves = leaveRows
+          .map((m) => LeaveRecord.fromMap(m))
+          .where((l) => !l.isWaiver)
+          .toList()
+        ..sort((a, b) => b.startDateIso.compareTo(a.startDateIso));
 
       final parsedMyLeaves = myLeaveRows
           .map((m) => LeaveRecord.fromMap(m))
+          .where((l) => !l.isWaiver)
           .toList()
         ..sort((a, b) => b.startDateIso.compareTo(a.startDateIso));
 
@@ -681,36 +675,17 @@ class _LeavesScreenState extends State<LeavesScreen> {
         const SizedBox(height: 10),
 
         // Legend
-        Wrap(
+        const Wrap(
           spacing: 14,
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const _DotLegend(color: Color(0xFF34D399), label: 'Approved'),
-            const _DotLegend(color: Color(0xFFFBBF24), label: 'Pending'),
-            const _DotLegend(color: Color(0xFFF472B6), label: 'Rejected'),
-            const _DotLegend(color: Color(0xFFCBD5E1), label: 'Cancelled'),
-            const _DotLegend(color: Color(0xFFC4B5FD), label: 'Holiday'),
-            const _DotLegend(color: Color(0xFFE2E8F0), label: 'Leave'),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 20,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(3),
-                    border: Border.all(color: const Color(0xFF94A3B8)),
-                  ),
-                ),
-                const SizedBox(width: 5),
-                const Text(
-                  'Regularization',
-                  style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-                ),
-              ],
-            ),
+            _DotLegend(color: Color(0xFF34D399), label: 'Approved'),
+            _DotLegend(color: Color(0xFFFBBF24), label: 'Pending'),
+            _DotLegend(color: Color(0xFFF472B6), label: 'Rejected'),
+            _DotLegend(color: Color(0xFFCBD5E1), label: 'Cancelled'),
+            _DotLegend(color: Color(0xFFC4B5FD), label: 'Holiday'),
+            _DotLegend(color: Color(0xFFE2E8F0), label: 'Leave'),
           ],
         ),
         const SizedBox(height: 10),
@@ -1214,11 +1189,11 @@ class _LeavesScreenState extends State<LeavesScreen> {
         ),
         const SizedBox(height: 12),
 
-        // Category Sub-Tabs (Overview, PL, SL, EML, LOP, WVR, All)
+        // Category Sub-Tabs (Overview, PL, SL, EML, LOP, All)
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(
-            children: ['Overview', 'PL', 'SL', 'EML', 'LOP', 'WVR', 'All']
+            children: ['Overview', 'PL', 'SL', 'EML', 'LOP', 'All']
                 .map((tab) {
               final active = _employeeSubTab == tab;
               return Padding(
@@ -1379,7 +1354,6 @@ class _LeavesScreenState extends State<LeavesScreen> {
       'EML': ('Emergency Leave', 8),
       'CL': ('Compensatory Leave', 1),
       'LOP': ('LOP (Loss of Pay)', 0),
-      'WVR': ('Waiver', 36),
     };
 
     final apiMap = <String, LeaveBalanceRow>{

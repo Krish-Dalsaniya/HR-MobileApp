@@ -3,11 +3,14 @@ import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
 import '../theme/app_theme.dart';
 import 'attendance_screen.dart';
+import 'closures_screen.dart';
 import 'dashboard_screen.dart';
 import 'employees_screen.dart';
+import 'holidays_screen.dart';
 import 'leaves_screen.dart';
 import 'more_screen.dart';
 import 'payroll_screen.dart';
+import 'regularization_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -19,13 +22,6 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _currentIndex = 0;
   int _alertCount = 0;
-
-  List<String> _titlesFor(bool isHrOrAdmin) => [
-        'HR',
-        'Attendance',
-        'Leaves',
-        isHrOrAdmin ? 'Employees' : 'More',
-      ];
 
   void _openSubPage(String title, Widget page) {
     Navigator.of(context).push(
@@ -168,6 +164,19 @@ class _HomeShellState extends State<HomeShell> {
                       },
                     ),
                     _QuickMenuTile(
+                      icon: Icons.fact_check_outlined,
+                      label: 'Regularization',
+                      color: const Color(0xFF4F46E5),
+                      bg: const Color(0xFFEEF2FF),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _openSubPage(
+                          'Regularization & Permission',
+                          const RegularizationScreen(),
+                        );
+                      },
+                    ),
+                    _QuickMenuTile(
                       icon: Icons.access_time_filled_rounded,
                       label: 'Attendance',
                       color: const Color(0xFF0D9488),
@@ -175,6 +184,26 @@ class _HomeShellState extends State<HomeShell> {
                       onTap: () {
                         Navigator.pop(ctx);
                         setState(() => _currentIndex = 1);
+                      },
+                    ),
+                    _QuickMenuTile(
+                      icon: Icons.calendar_month_rounded,
+                      label: 'Holidays',
+                      color: const Color(0xFF4F46E5),
+                      bg: const Color(0xFFEEF2FF),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _openSubPage('Company Holidays', const HolidaysScreen());
+                      },
+                    ),
+                    _QuickMenuTile(
+                      icon: Icons.check_box_outlined,
+                      label: 'Closure',
+                      color: const Color(0xFF059669),
+                      bg: const Color(0xFFECFDF5),
+                      onTap: () {
+                        Navigator.pop(ctx);
+                        _openSubPage('Closure Management', const ClosuresScreen());
                       },
                     ),
                   ],
@@ -210,7 +239,6 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isManager = auth.isHrOrAdmin;
-    final titles = _titlesFor(isManager);
 
     final screens = [
       DashboardScreen(
@@ -221,6 +249,14 @@ class _HomeShellState extends State<HomeShell> {
         },
         onOpenLeaves: () => setState(() => _currentIndex = 2),
         onOpenAttendance: () => setState(() => _currentIndex = 1),
+        onOpenRegularizations: () => _openSubPage(
+          'Regularization & Permission',
+          const RegularizationScreen(),
+        ),
+        onOpenHolidays: () => _openSubPage(
+          'Company Holidays',
+          const HolidaysScreen(),
+        ),
       ),
       const AttendanceScreen(),
       const LeavesScreen(),
@@ -229,14 +265,35 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        centerTitle: true,
-        title: Text(
-          titles[_currentIndex],
-          style: const TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF0F172A),
-          ),
+        automaticallyImplyLeading: false,
+        centerTitle: false,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Flexible(
+              child: Image.asset(
+                'assets/images/crudex_logo.png',
+                height: 28,
+                fit: BoxFit.contain,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Container(
+              width: 1,
+              height: 20,
+              color: const Color(0xFFCBD5E1),
+            ),
+            const SizedBox(width: 10),
+            const Text(
+              'HR Module',
+              style: TextStyle(
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF0F172A),
+                letterSpacing: -0.2,
+              ),
+            ),
+          ],
         ),
         actions: [
           Padding(
@@ -257,88 +314,6 @@ class _HomeShellState extends State<HomeShell> {
             ),
           ),
         ],
-      ),
-      drawer: Drawer(
-        child: SafeArea(
-          child: Column(
-            children: [
-              UserAccountsDrawerHeader(
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF0F172A), Color(0xFF1E3A8A)],
-                  ),
-                ),
-                accountName: Text(auth.userName),
-                accountEmail: Text(auth.userRole),
-                currentAccountPicture: CircleAvatar(
-                  backgroundColor: Colors.white,
-                  child: Text(
-                    auth.userName.isNotEmpty
-                        ? auth.userName[0].toUpperCase()
-                        : 'U',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 20,
-                      color: Color(0xFF1E3A8A),
-                    ),
-                  ),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.dashboard_rounded),
-                title: const Text('Dashboard'),
-                onTap: () {
-                  Navigator.pop(context);
-                  setState(() => _currentIndex = 0);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.access_time_rounded),
-                title: const Text('Attendance'),
-                onTap: () {
-                  Navigator.pop(context);
-                  setState(() => _currentIndex = 1);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.event_note_rounded),
-                title: const Text('Leaves'),
-                onTap: () {
-                  Navigator.pop(context);
-                  setState(() => _currentIndex = 2);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.receipt_long_rounded),
-                title: const Text('Pay-Roll'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openSubPage('Pay-Roll', const PayrollScreen());
-                },
-              ),
-              if (isManager)
-                ListTile(
-                  leading: const Icon(Icons.people_rounded),
-                  title: const Text('Employees'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    setState(() => _currentIndex = 3);
-                  },
-                ),
-              const Spacer(),
-              const Divider(height: 1),
-              ListTile(
-                leading: Icon(Icons.logout_rounded, color: Colors.red.shade600),
-                title: Text('Sign Out',
-                    style: TextStyle(color: Colors.red.shade600)),
-                onTap: () {
-                  Navigator.pop(context);
-                  auth.logout();
-                },
-              ),
-            ],
-          ),
-        ),
       ),
       body: screens[_currentIndex],
       bottomNavigationBar: _CustomFooterBar(

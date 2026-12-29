@@ -1,7 +1,19 @@
+import 'package:flutter/foundation.dart' show kDebugMode, kIsWeb;
+
 class ApiConfig {
-  /// Default base URL pointing to the production/internal server.
-  /// Can be overridden at runtime on the Login screen.
-  static String get defaultBaseUrl => 'https://internal.crudexcontrols.com/api';
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+
+  /// Default base URL:
+  /// - Local debug runs (`flutter run`): local backend (`localhost:3000/api` on web, `10.0.2.2:3000/api` on Android emulator)
+  /// - Release builds (`flutter build apk --release`): hosted server (`https://internal.crudexcontrols.com/api`)
+  /// Can also be overridden at build time with `--dart-define=API_BASE_URL=...`.
+  static String get defaultBaseUrl {
+    if (_envBaseUrl.isNotEmpty) return _envBaseUrl;
+    if (kDebugMode) {
+      return kIsWeb ? 'http://localhost:3000/api' : 'http://10.0.2.2:3000/api';
+    }
+    return 'https://internal.crudexcontrols.com/api';
+  }
 
   // Auth
   static const String login = '/auth/login';
@@ -23,6 +35,7 @@ class ApiConfig {
   static const String clockIn = '/hr/attendance/clock-in';
   static const String clockOut = '/hr/attendance/clock-out';
   static const String holidays = '/hr/holidays';
+  static String holidayById(dynamic id) => '/hr/holidays/$id';
 
   // Leaves
   static const String leaveSummary = '/leaves/summary';
@@ -33,9 +46,12 @@ class ApiConfig {
   static String updateLeaveStatus(dynamic id) => '/leaves/requests/$id/status';
   static String cancelLeave(dynamic id) => '/leaves/requests/$id/cancel';
 
-  // Regularizations
+  // Regularizations & Permissions
   static const String regularizations = '/hr/regularizations';
   static const String myRegularizations = '/hr/regularizations/my';
+  static String updateRegularizationStatus(dynamic id) =>
+      '/hr/regularizations/$id/status';
+  static String deleteRegularization(dynamic id) => '/hr/regularizations/$id';
 
   // Employees
   static const String employees = '/hr/employees';
@@ -43,4 +59,11 @@ class ApiConfig {
 
   // Payroll
   static const String payrolls = '/hr/payrolls';
+
+  // Closures (PMS Closures inside Attendance section)
+  static const String pmsClosures = '/pms/closures';
+  static const String pmsClosureMetrics = '/pms/closures/metrics';
+  static String pmsClosureById(dynamic id) => '/pms/closures/$id';
+  static const String pmsProjects = '/pms/projects';
+  static const String pmsTasks = '/pms/tasks';
 }
