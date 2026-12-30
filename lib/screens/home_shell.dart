@@ -211,21 +211,24 @@ class _HomeShellState extends State<HomeShell> {
                 const SizedBox(height: 16),
                 const Divider(height: 1),
                 const SizedBox(height: 8),
-                ListTile(
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  leading: Icon(Icons.logout_rounded, color: Colors.red.shade600),
-                  title: Text(
-                    'Sign Out (${auth.userName})',
-                    style: TextStyle(
-                      color: Colors.red.shade600,
-                      fontWeight: FontWeight.w600,
+                Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                    leading: Icon(Icons.logout_rounded, color: Colors.red.shade600),
+                    title: Text(
+                      'Sign Out (${auth.userName})',
+                      style: TextStyle(
+                        color: Colors.red.shade600,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      auth.logout();
+                    },
                   ),
-                  onTap: () {
-                    Navigator.pop(ctx);
-                    auth.logout();
-                  },
                 ),
               ],
             ),

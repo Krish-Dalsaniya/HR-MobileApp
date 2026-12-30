@@ -171,7 +171,9 @@ void main() {
     expect(find.widgetWithText(ChoiceChip, 'Regularization'), findsNothing);
     expect(find.text('Purpose *'), findsOneWidget);
     expect(find.text('Assigned By'), findsOneWidget);
-    expect(find.text('Date'), findsOneWidget);
+    expect(find.text('Start Destination *'), findsOneWidget);
+    expect(find.text('Final Destination *'), findsOneWidget);
+    expect(find.text('Date'), findsNothing);
     expect(find.text('From Date'), findsNothing);
   });
 }

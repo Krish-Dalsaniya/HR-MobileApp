@@ -49,6 +49,11 @@ class ApiConfig {
   // Regularizations & Permissions
   static const String regularizations = '/hr/regularizations';
   static const String myRegularizations = '/hr/regularizations/my';
+  static String startJourney(dynamic id) =>
+      '/hr/regularizations/$id/start-journey';
+  static String addJourneyBreadcrumb(dynamic id) =>
+      '/hr/regularizations/$id/breadcrumb';
+  static String endJourney(dynamic id) => '/hr/regularizations/$id/end-journey';
   static String updateRegularizationStatus(dynamic id) =>
       '/hr/regularizations/$id/status';
   static String deleteRegularization(dynamic id) => '/hr/regularizations/$id';
