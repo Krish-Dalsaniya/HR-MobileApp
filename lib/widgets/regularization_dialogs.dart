@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/regularization_models.dart';
+import '../services/location_service.dart';
 import '../theme/app_theme.dart';
+import 'journey_map_sheet.dart';
+import 'mobile_sheet_picker.dart';
 
 typedef RegularizationStatusCallback = Future<void> Function(
   RegularizationRecord record,
@@ -13,6 +16,10 @@ typedef RegularizationDeleteCallback = Future<void> Function(
   RegularizationRecord record,
 );
 
+typedef RegularizationJourneyCallback = Future<void> Function(
+  RegularizationRecord record,
+);
+
 Future<void> showRegularizationDetailSheet(
   BuildContext context, {
   required RegularizationRecord record,
@@ -20,6 +27,8 @@ Future<void> showRegularizationDetailSheet(
   required bool canWithdraw,
   RegularizationStatusCallback? onStatusAction,
   RegularizationDeleteCallback? onWithdraw,
+  RegularizationJourneyCallback? onStartJourney,
+  RegularizationJourneyCallback? onEndJourney,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -31,6 +40,8 @@ Future<void> showRegularizationDetailSheet(
       canWithdraw: canWithdraw,
       onStatusAction: onStatusAction,
       onWithdraw: onWithdraw,
+      onStartJourney: onStartJourney,
+      onEndJourney: onEndJourney,
     ),
   );
 }
@@ -41,6 +52,8 @@ class _RegularizationDetailSheet extends StatefulWidget {
   final bool canWithdraw;
   final RegularizationStatusCallback? onStatusAction;
   final RegularizationDeleteCallback? onWithdraw;
+  final RegularizationJourneyCallback? onStartJourney;
+  final RegularizationJourneyCallback? onEndJourney;
 
   const _RegularizationDetailSheet({
     required this.record,
@@ -48,6 +61,8 @@ class _RegularizationDetailSheet extends StatefulWidget {
     required this.canWithdraw,
     this.onStatusAction,
     this.onWithdraw,
+    this.onStartJourney,
+    this.onEndJourney,
   });
 
   @override
@@ -95,16 +110,36 @@ class _RegularizationDetailSheetState
   @override
   Widget build(BuildContext context) {
     final r = widget.record;
-    final statusBg = r.isApproved
-        ? const Color(0xFFDCFCE7)
-        : r.isRejected
-            ? const Color(0xFFFFE4E6)
-            : const Color(0xFFFEF3C7);
-    final statusFg = r.isApproved
-        ? const Color(0xFF15803D)
-        : r.isRejected
-            ? const Color(0xFFE11D48)
-            : const Color(0xFFB45309);
+    final badgeText = r.isOutOfOffice ? r.journeyStatus : r.status;
+    final Color statusBg;
+    final Color statusFg;
+    if (r.isOutOfOffice) {
+      final js = r.journeyStatus.toLowerCase();
+      if (js == 'completed') {
+        statusBg = const Color(0xFFDCFCE7);
+        statusFg = const Color(0xFF15803D);
+      } else if (js == 'in progress') {
+        statusBg = const Color(0xFFDBEAFE);
+        statusFg = const Color(0xFF1D4ED8);
+      } else if (js == 'auto-ended') {
+        statusBg = const Color(0xFFFEF3C7);
+        statusFg = const Color(0xFFB45309);
+      } else {
+        statusBg = const Color(0xFFF1F5F9);
+        statusFg = const Color(0xFF475569);
+      }
+    } else {
+      statusBg = r.isApproved
+          ? const Color(0xFFDCFCE7)
+          : r.isRejected
+              ? const Color(0xFFFFE4E6)
+              : const Color(0xFFFEF3C7);
+      statusFg = r.isApproved
+          ? const Color(0xFF15803D)
+          : r.isRejected
+              ? const Color(0xFFE11D48)
+              : const Color(0xFFB45309);
+    }
 
     final showApprovalControls =
         widget.isManager && r.isPending && !r.isOutOfOffice;
@@ -252,7 +287,7 @@ class _RegularizationDetailSheetState
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              r.status.toUpperCase(),
+                              badgeText.toUpperCase(),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w800,
@@ -302,6 +337,53 @@ class _RegularizationDetailSheetState
                             label: 'No. of Hours',
                             value: r.totalHoursLabel,
                           ),
+                          if (r.isOutOfOffice) ...[
+                            const _RowDivider(),
+                            _InfoRow(
+                              label: 'Journey Status',
+                              value: r.journeyStatus,
+                              valueColor: r.isInProgressJourney
+                                  ? const Color(0xFF1D4ED8)
+                                  : r.journeyStatus == 'Auto-Ended'
+                                      ? const Color(0xFFB45309)
+                                      : const Color(0xFF0F766E),
+                            ),
+                            if (r.startDestination.isNotEmpty) ...[
+                              const _RowDivider(),
+                              _InfoRow(
+                                label: 'Start Destination',
+                                value: r.startDestination,
+                              ),
+                            ],
+                            if (r.finalDestination.isNotEmpty) ...[
+                              const _RowDivider(),
+                              _InfoRow(
+                                label: 'Final Destination',
+                                value: r.finalDestination,
+                              ),
+                            ],
+                            if (r.startAddress.isNotEmpty) ...[
+                              const _RowDivider(),
+                              _InfoRow(
+                                label: 'Start GPS',
+                                value: r.startAddress,
+                              ),
+                            ],
+                            if (r.endAddress.isNotEmpty) ...[
+                              const _RowDivider(),
+                              _InfoRow(
+                                label: 'End GPS',
+                                value: r.endAddress,
+                              ),
+                            ],
+                            if (r.distanceKm != null) ...[
+                              const _RowDivider(),
+                              _InfoRow(
+                                label: 'Distance',
+                                value: '${r.distanceKm!.toStringAsFixed(2)} km',
+                              ),
+                            ],
+                          ],
                           const _RowDivider(),
                           Padding(
                             padding: const EdgeInsets.symmetric(
@@ -369,6 +451,85 @@ class _RegularizationDetailSheetState
                         ],
                       ),
                     ),
+
+                    if (r.isOutOfOffice && r.hasGpsCoordinates) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () =>
+                              showJourneyMapSheet(context, record: r),
+                          icon: const Icon(Icons.map_outlined, size: 18),
+                          label: const Text('View Route Map'),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: const Color(0xFF0F766E),
+                            side: const BorderSide(color: Color(0xFF99F6E4)),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    if (r.isPlannedJourney && widget.onStartJourney != null) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _submitting
+                              ? null
+                              : () async {
+                                  setState(() => _submitting = true);
+                                  try {
+                                    await widget.onStartJourney!(r);
+                                    if (mounted) Navigator.of(context).pop();
+                                  } finally {
+                                    if (mounted) setState(() => _submitting = false);
+                                  }
+                                },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                          label: Text(_submitting ? 'Capturing GPS...' : 'Start Journey (Capture GPS)'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFF0F766E),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+
+                    if (r.isInProgressJourney && widget.onEndJourney != null) ...[
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _submitting
+                              ? null
+                              : () async {
+                                  setState(() => _submitting = true);
+                                  try {
+                                    await widget.onEndJourney!(r);
+                                    if (mounted) Navigator.of(context).pop();
+                                  } finally {
+                                    if (mounted) setState(() => _submitting = false);
+                                  }
+                                },
+                          icon: const Icon(Icons.stop_circle_outlined, size: 20),
+                          label: Text(_submitting ? 'Capturing GPS...' : 'End Journey (Capture GPS)'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFE11D48),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
 
                     if (showApprovalControls) ...[
                       const SizedBox(height: 12),
@@ -491,8 +652,10 @@ class _InfoRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
+          SizedBox(
+            width: 120,
             child: Text(
               label,
               style: const TextStyle(
@@ -501,12 +664,16 @@ class _InfoRow extends StatelessWidget {
               ),
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w700,
-              color: valueColor ?? AppTheme.textPrimary,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+                color: valueColor ?? AppTheme.textPrimary,
+              ),
             ),
           ),
         ],
@@ -523,6 +690,7 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
     RegularizationType.waiver,
     RegularizationType.regularization,
   ],
+  List<String> employeeNames = const [],
 }) async {
   final types = availableTypes.isNotEmpty
       ? availableTypes
@@ -539,6 +707,9 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
   TimeOfDay timeTo = const TimeOfDay(hour: 10, minute: 0);
   final reasonCtrl = TextEditingController();
   final assignedByCtrl = TextEditingController();
+  final startDestCtrl = TextEditingController();
+  final finalDestCtrl = TextEditingController();
+  bool capturingStartGps = false;
   String? validationError;
 
   String fmtTime(TimeOfDay t) =>
@@ -666,7 +837,8 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
                   ),
                   const SizedBox(height: 14),
 
-                  // Date(s)
+                  // Date(s) & Times (hidden for Out of Office — calculated from Start/End Journey)
+                  if (!isOutOfOffice) ...[
                   if (isOnDuty)
                     Row(
                       children: [
@@ -812,6 +984,63 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
                       ),
                     ],
                   ),
+                  ],
+
+                  if (isOutOfOffice) ...[
+                    TextField(
+                      controller: startDestCtrl,
+                      onChanged: (_) {
+                        if (validationError != null) {
+                          setSheetState(() => validationError = null);
+                        }
+                      },
+                      decoration: InputDecoration(
+                        labelText: 'Start Destination *',
+                        hintText: 'e.g. Crudex Office',
+                        suffixIcon: IconButton(
+                          tooltip: 'Use current GPS location',
+                          onPressed: capturingStartGps
+                              ? null
+                              : () async {
+                                  setSheetState(() => capturingStartGps = true);
+                                  try {
+                                    final loc = await LocationService
+                                        .captureCurrentLocation();
+                                    startDestCtrl.text = loc.address;
+                                  } catch (e) {
+                                    setSheetState(
+                                        () => validationError = e.toString());
+                                  } finally {
+                                    setSheetState(
+                                        () => capturingStartGps = false);
+                                  }
+                                },
+                          icon: capturingStartGps
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                      strokeWidth: 2),
+                                )
+                              : const Icon(Icons.my_location_rounded,
+                                  size: 18),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: finalDestCtrl,
+                      onChanged: (_) {
+                        if (validationError != null) {
+                          setSheetState(() => validationError = null);
+                        }
+                      },
+                      decoration: const InputDecoration(
+                        labelText: 'Final Destination *',
+                        hintText: 'e.g. HDFC Bank / Client Site',
+                      ),
+                    ),
+                  ],
 
                   if (oooExceedsLimit) ...[
                     const SizedBox(height: 10),
@@ -855,13 +1084,51 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
 
                   if (isOutOfOffice) ...[
                     const SizedBox(height: 12),
-                    TextField(
-                      controller: assignedByCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Assigned By',
-                        hintText: 'Enter assigned by name...',
+                    if (employeeNames.isNotEmpty)
+                      InkWell(
+                        onTap: () => showMobileOptionSheet<String>(
+                          context: ctx,
+                          title: 'Assigned By',
+                          includeAllOption: false,
+                          selectedValue: assignedByCtrl.text.trim().isEmpty
+                              ? null
+                              : assignedByCtrl.text.trim(),
+                          options: employeeNames
+                              .map((n) => MobileOption<String>(value: n, label: n))
+                              .toList(),
+                          onSelected: (val) {
+                            if (ctx.mounted) {
+                              setSheetState(() {
+                                assignedByCtrl.text = val ?? '';
+                              });
+                            }
+                          },
+                        ),
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Assigned By',
+                            suffixIcon: Icon(Icons.keyboard_arrow_down_rounded),
+                          ),
+                          child: Text(
+                            assignedByCtrl.text.trim().isEmpty
+                                ? 'Select employee...'
+                                : assignedByCtrl.text.trim(),
+                            style: TextStyle(
+                              color: assignedByCtrl.text.trim().isEmpty
+                                  ? AppTheme.textSecondary
+                                  : AppTheme.textPrimary,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      TextField(
+                        controller: assignedByCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Assigned By',
+                          hintText: 'Enter assigned by name...',
+                        ),
                       ),
-                    ),
                   ],
 
                   if (validationError != null) ...[
@@ -896,6 +1163,22 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
                         flex: 2,
                         child: FilledButton(
                           onPressed: () {
+                            if (isOutOfOffice) {
+                              if (startDestCtrl.text.trim().isEmpty) {
+                                setSheetState(() {
+                                  validationError =
+                                      'Please enter Start Destination.';
+                                });
+                                return;
+                              }
+                              if (finalDestCtrl.text.trim().isEmpty) {
+                                setSheetState(() {
+                                  validationError =
+                                      'Please enter Final Destination.';
+                                });
+                                return;
+                              }
+                            }
                             if (reasonCtrl.text.trim().isEmpty) {
                               setSheetState(() {
                                 validationError = isOutOfOffice
@@ -904,17 +1187,10 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
                               });
                               return;
                             }
-                            if (isOutOfOffice && diffMins <= 0) {
+                            if (!isOutOfOffice && diffMins <= 0) {
                               setSheetState(() {
                                 validationError =
                                     'To Time must be after From Time.';
-                              });
-                              return;
-                            }
-                            if (isOutOfOffice && diffMins > 240) {
-                              setSheetState(() {
-                                validationError =
-                                    'Only 4 hours is allowed for Out of Office.';
                               });
                               return;
                             }
@@ -940,10 +1216,25 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
 
   final reason = reasonCtrl.text.trim();
   final assignedBy = assignedByCtrl.text.trim();
-  reasonCtrl.dispose();
-  assignedByCtrl.dispose();
+  final startDest = startDestCtrl.text.trim();
+  final finalDest = finalDestCtrl.text.trim();
+  Future.delayed(const Duration(milliseconds: 400), () {
+    reasonCtrl.dispose();
+    assignedByCtrl.dispose();
+    startDestCtrl.dispose();
+    finalDestCtrl.dispose();
+  });
 
   if (submitted == true) {
+    if (selectedType == RegularizationType.outOfOffice) {
+      return {
+        'request_type': selectedType.apiValue,
+        'start_destination': startDest,
+        'final_destination': finalDest,
+        'reason': reason,
+        if (assignedBy.isNotEmpty) 'assigned_by': assignedBy,
+      };
+    }
     return {
       'request_type': selectedType.apiValue,
       'request_date': DateFormat('yyyy-MM-dd').format(requestDate),
@@ -953,9 +1244,6 @@ Future<Map<String, dynamic>?> showApplyRegularizationSheet(
       'time_from': fmtTime(timeFrom),
       'time_to': fmtTime(timeTo),
       'reason': reason,
-      if (selectedType == RegularizationType.outOfOffice &&
-          assignedBy.isNotEmpty)
-        'assigned_by': assignedBy,
     };
   }
   return null;

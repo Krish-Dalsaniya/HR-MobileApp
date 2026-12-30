@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../config/api_config.dart';
@@ -6,6 +8,7 @@ import '../models/attendance_models.dart';
 import '../models/regularization_models.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
+import '../services/location_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/mobile_sheet_picker.dart';
 import '../widgets/regularization_dialogs.dart';
@@ -35,8 +38,14 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
 
   bool _isLoading = true;
   String? _error;
+  Timer? _breadcrumbTimer;
+  Timer? _elapsedTicker;
+  StreamSubscription<Position>? _positionSub;
+  DateTime? _lastBreadcrumbSentAt;
+  dynamic _busyJourneyId;
 
   List<RegularizationRecord> _requests = [];
+  List<String> _employeeNames = [];
 
   String? _employeeFilter;
   RegularizationType? _typeFilter;
@@ -48,6 +57,88 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
     super.initState();
     _api = widget.apiClient ?? ApiClient();
     _now = widget.initialDate ?? DateTime.now();
+  }
+
+  @override
+  void dispose() {
+    _breadcrumbTimer?.cancel();
+    _elapsedTicker?.cancel();
+    _positionSub?.cancel();
+    super.dispose();
+  }
+
+  String _formatElapsed(String startedAtIso) {
+    final started = DateTime.tryParse(startedAtIso);
+    if (started == null) return '00:00:00 / 04:00:00';
+    var diff = DateTime.now().difference(started);
+    if (diff.isNegative) diff = Duration.zero;
+    const maxDur = Duration(hours: 4);
+    if (diff > maxDur) diff = maxDur;
+    final hh = diff.inHours.toString().padLeft(2, '0');
+    final mm = (diff.inMinutes % 60).toString().padLeft(2, '0');
+    final ss = (diff.inSeconds % 60).toString().padLeft(2, '0');
+    return '$hh:$mm:$ss / 04:00:00';
+  }
+
+  Future<void> _sendBreadcrumbPing(dynamic tripId, double lat, double lng) async {
+    final now = DateTime.now();
+    if (_lastBreadcrumbSentAt != null &&
+        now.difference(_lastBreadcrumbSentAt!).inSeconds < 60) {
+      return;
+    }
+    _lastBreadcrumbSentAt = now;
+    try {
+      await _api.post(
+        ApiConfig.addJourneyBreadcrumb(tripId),
+        body: {'lat': lat, 'lng': lng},
+      );
+    } catch (_) {
+      // Silent retry on next ping
+    }
+  }
+
+  void _syncBreadcrumbTimer(List<RegularizationRecord> list) {
+    _breadcrumbTimer?.cancel();
+    _elapsedTicker?.cancel();
+    _positionSub?.cancel();
+
+    if (list.any((r) => r.isInProgressJourney)) {
+      _elapsedTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    }
+    final currentUserEmail =
+        context.read<AuthProvider>().userEmail.toLowerCase().trim();
+    final activeTrips = list.where((r) {
+      if (!r.isInProgressJourney) return false;
+      if (r.employeeEmail.isNotEmpty && currentUserEmail.isNotEmpty) {
+        return r.employeeEmail.toLowerCase().trim() == currentUserEmail;
+      }
+      return true;
+    }).toList();
+
+    if (activeTrips.isEmpty) return;
+    final activeId = activeTrips.first.id;
+
+    // Foreground location stream (keeps recording on Android/iOS even when locked)
+    try {
+      _positionSub = LocationService.getJourneyPositionStream().listen(
+        (pos) => _sendBreadcrumbPing(activeId, pos.latitude, pos.longitude),
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Stream unavailable in test/unsupported environments; fallback timer handles it
+    }
+
+    // Fallback periodic timer for Web / desktop
+    _breadcrumbTimer = Timer.periodic(const Duration(minutes: 2), (_) async {
+      try {
+        final loc = await LocationService.captureCurrentLocation();
+        await _sendBreadcrumbPing(activeId, loc.lat, loc.lng);
+      } catch (_) {
+        // Silent retry on next interval
+      }
+    });
   }
 
   @override
@@ -82,6 +173,22 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
         _requests = parsed;
         _isLoading = false;
       });
+      _syncBreadcrumbTimer(parsed);
+
+      if (_employeeNames.isEmpty) {
+        _api.get(ApiConfig.employees).then((empRes) {
+          final empRows = extractMapList(empRes, ['data', 'employees', 'rows']);
+          final names = empRows
+              .map((e) => (e['full_name'] ?? e['name'] ?? '').toString().trim())
+              .where((n) => n.isNotEmpty)
+              .toSet()
+              .toList()
+            ..sort();
+          if (mounted && names.isNotEmpty) {
+            setState(() => _employeeNames = names);
+          }
+        }).catchError((_) {});
+      }
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -105,6 +212,7 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
               RegularizationType.waiver,
               RegularizationType.regularization,
             ],
+      employeeNames: _employeeNames,
     );
     if (payload == null) return;
 
@@ -164,6 +272,68 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
           ),
         );
       }
+    }
+  }
+
+  Future<void> _startJourney(RegularizationRecord record) async {
+    setState(() => _busyJourneyId = record.id);
+    try {
+      final loc = await LocationService.captureCurrentLocation();
+      await _api.post(
+        ApiConfig.startJourney(record.id),
+        body: {'lat': loc.lat, 'lng': loc.lng, 'address': loc.address},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Journey started! GPS location captured.'),
+            backgroundColor: Color(0xFF0F766E),
+          ),
+        );
+      }
+      await _loadRequests();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyJourneyId = null);
+    }
+  }
+
+  Future<void> _endJourney(RegularizationRecord record) async {
+    setState(() => _busyJourneyId = record.id);
+    try {
+      final loc = await LocationService.captureCurrentLocation();
+      await _api.post(
+        ApiConfig.endJourney(record.id),
+        body: {'lat': loc.lat, 'lng': loc.lng, 'address': loc.address},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Journey ended! Duration & distance recorded.'),
+            backgroundColor: Color(0xFF059669),
+          ),
+        );
+      }
+      await _loadRequests();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString()),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyJourneyId = null);
     }
   }
 
@@ -473,16 +643,36 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
             )
           else
             ...filtered.map((rec) {
-              final statusBg = rec.isApproved
-                  ? const Color(0xFFDCFCE7)
-                  : rec.isRejected
-                      ? const Color(0xFFFFE4E6)
-                      : const Color(0xFFFEF3C7);
-              final statusFg = rec.isApproved
-                  ? const Color(0xFF15803D)
-                  : rec.isRejected
-                      ? const Color(0xFFE11D48)
-                      : const Color(0xFFB45309);
+              final badgeText = rec.isOutOfOffice ? rec.journeyStatus : rec.status;
+              final Color statusBg;
+              final Color statusFg;
+              if (rec.isOutOfOffice) {
+                final js = rec.journeyStatus.toLowerCase();
+                if (js == 'completed') {
+                  statusBg = const Color(0xFFDCFCE7);
+                  statusFg = const Color(0xFF15803D);
+                } else if (js == 'in progress') {
+                  statusBg = const Color(0xFFDBEAFE);
+                  statusFg = const Color(0xFF1D4ED8);
+                } else if (js == 'auto-ended') {
+                  statusBg = const Color(0xFFFEF3C7);
+                  statusFg = const Color(0xFFB45309);
+                } else {
+                  statusBg = const Color(0xFFF1F5F9);
+                  statusFg = const Color(0xFF475569);
+                }
+              } else {
+                statusBg = rec.isApproved
+                    ? const Color(0xFFDCFCE7)
+                    : rec.isRejected
+                        ? const Color(0xFFFFE4E6)
+                        : const Color(0xFFFEF3C7);
+                statusFg = rec.isApproved
+                    ? const Color(0xFF15803D)
+                    : rec.isRejected
+                        ? const Color(0xFFE11D48)
+                        : const Color(0xFFB45309);
+              }
               final canWithdraw =
                   isSuperAdmin || (!showTeam && rec.isPending);
 
@@ -499,6 +689,8 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
                       canWithdraw: canWithdraw,
                       onStatusAction: _updateStatus,
                       onWithdraw: _withdrawRequest,
+                      onStartJourney: _startJourney,
+                      onEndJourney: _endJourney,
                     ),
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
@@ -578,7 +770,7 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
-                                  rec.status.toUpperCase(),
+                                  badgeText.toUpperCase(),
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w800,
@@ -631,6 +823,87 @@ class _RegularizationScreenState extends State<RegularizationScreen> {
                               color: AppTheme.textSecondary,
                             ),
                           ),
+                          if (rec.isOutOfOffice &&
+                              (rec.startDestination.isNotEmpty ||
+                                  rec.finalDestination.isNotEmpty)) ...[
+                            const SizedBox(height: 6),
+                            Text(
+                              '${rec.startDestination.isNotEmpty ? rec.startDestination : 'Start'} → ${rec.finalDestination.isNotEmpty ? rec.finalDestination : 'Destination'}${rec.distanceKm != null ? ' • ${rec.distanceKm!.toStringAsFixed(2)} km' : ''}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF0F766E),
+                              ),
+                            ),
+                          ],
+                          if (rec.isInProgressJourney) ...[
+                            const SizedBox(height: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEFF6FF),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                    color: const Color(0xFFBFDBFE)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.timer_outlined,
+                                      size: 15, color: Color(0xFF1D4ED8)),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Elapsed: ${_formatElapsed(rec.journeyStartedAt)}',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: Color(0xFF1D4ED8),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (rec.isPlannedJourney || rec.isInProgressJourney) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _busyJourneyId == rec.id
+                                    ? null
+                                    : () => rec.isPlannedJourney
+                                        ? _startJourney(rec)
+                                        : _endJourney(rec),
+                                icon: Icon(
+                                  rec.isPlannedJourney
+                                      ? Icons.play_arrow_rounded
+                                      : Icons.stop_circle_outlined,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  _busyJourneyId == rec.id
+                                      ? 'Capturing GPS...'
+                                      : rec.isPlannedJourney
+                                          ? 'Start Journey'
+                                          : 'End Journey',
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: rec.isPlannedJourney
+                                      ? const Color(0xFF0F766E)
+                                      : const Color(0xFFE11D48),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 10),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),

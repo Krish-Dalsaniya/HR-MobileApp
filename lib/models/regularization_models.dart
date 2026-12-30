@@ -76,6 +76,20 @@ class RegularizationRecord {
   final String rejectionReason;
   final String reviewedByName;
   final String submittedIso;
+  final String startDestination;
+  final String finalDestination;
+  final String journeyStatus;
+  final String journeyStartedAt;
+  final String journeyEndedAt;
+  final String startAddress;
+  final String endAddress;
+  final double? startLat;
+  final double? startLng;
+  final double? endLat;
+  final double? endLng;
+  final List<Map<String, double>> journeyBreadcrumbs;
+  final double? distanceKm;
+  final double? reimbursementAmount;
 
   const RegularizationRecord({
     required this.id,
@@ -92,13 +106,36 @@ class RegularizationRecord {
     required this.rejectionReason,
     required this.reviewedByName,
     required this.submittedIso,
+    this.startDestination = '',
+    this.finalDestination = '',
+    this.journeyStatus = 'Completed',
+    this.journeyStartedAt = '',
+    this.journeyEndedAt = '',
+    this.startAddress = '',
+    this.endAddress = '',
+    this.startLat,
+    this.startLng,
+    this.endLat,
+    this.endLng,
+    this.journeyBreadcrumbs = const [],
+    this.distanceKm,
+    this.reimbursementAmount,
   });
+
+  bool get hasGpsCoordinates =>
+      (startLat != null && startLng != null) ||
+      (endLat != null && endLng != null) ||
+      journeyBreadcrumbs.isNotEmpty;
 
   bool get isPending => status.toLowerCase() == 'pending';
   bool get isApproved => status.toLowerCase() == 'approved';
   bool get isRejected => status.toLowerCase() == 'rejected';
   bool get isOutOfOffice => type == RegularizationType.outOfOffice;
   bool get isOnDuty => type == RegularizationType.onDuty;
+  bool get isPlannedJourney =>
+      isOutOfOffice && journeyStatus.toLowerCase() == 'planned';
+  bool get isInProgressJourney =>
+      isOutOfOffice && journeyStatus.toLowerCase() == 'in progress';
 
   String get initials {
     final parts = employeeName
@@ -111,7 +148,11 @@ class RegularizationRecord {
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
-  String get timeRangeLabel => '$timeFrom - $timeTo';
+  String get timeRangeLabel {
+    if (isOutOfOffice && timeFrom == '--:--') return 'Not Started';
+    if (isOutOfOffice && timeTo == '--:--') return '$timeFrom - In Progress';
+    return '$timeFrom - $timeTo';
+  }
 
   String get totalHoursLabel {
     final fParts = timeFrom.split(':');
@@ -193,6 +234,43 @@ class RegularizationRecord {
       rejectionReason: (map['rejection_reason'] ?? '').toString().trim(),
       reviewedByName: (map['reviewed_by_name'] ?? '').toString().trim(),
       submittedIso: cleanDate(map['created_at'] ?? map['submitted_at']),
+      startDestination: (map['start_destination'] ?? '').toString().trim(),
+      finalDestination: (map['final_destination'] ?? '').toString().trim(),
+      journeyStatus: (map['journey_status'] ?? 'Completed').toString().trim(),
+      journeyStartedAt: (map['journey_started_at'] ?? '').toString().trim(),
+      journeyEndedAt: (map['journey_ended_at'] ?? '').toString().trim(),
+      startAddress: (map['start_address'] ?? '').toString().trim(),
+      endAddress: (map['end_address'] ?? '').toString().trim(),
+      startLat: map['start_lat'] != null
+          ? double.tryParse(map['start_lat'].toString())
+          : null,
+      startLng: map['start_lng'] != null
+          ? double.tryParse(map['start_lng'].toString())
+          : null,
+      endLat: map['end_lat'] != null
+          ? double.tryParse(map['end_lat'].toString())
+          : null,
+      endLng: map['end_lng'] != null
+          ? double.tryParse(map['end_lng'].toString())
+          : null,
+      journeyBreadcrumbs: (map['journey_breadcrumbs'] is List)
+          ? (map['journey_breadcrumbs'] as List)
+              .whereType<Map>()
+              .map((p) {
+                final lat = double.tryParse(p['lat']?.toString() ?? '');
+                final lng = double.tryParse(p['lng']?.toString() ?? '');
+                if (lat == null || lng == null) return null;
+                return {'lat': lat, 'lng': lng};
+              })
+              .whereType<Map<String, double>>()
+              .toList()
+          : const [],
+      distanceKm: map['distance_km'] != null
+          ? double.tryParse(map['distance_km'].toString())
+          : null,
+      reimbursementAmount: map['reimbursement_amount'] != null
+          ? double.tryParse(map['reimbursement_amount'].toString())
+          : null,
     );
   }
 }

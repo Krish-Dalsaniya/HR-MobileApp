@@ -17,6 +17,7 @@ class AuthProvider extends ChangeNotifier {
   String? get error => _error;
 
   String get userName => _user?['full_name']?.toString() ?? _user?['email']?.toString() ?? 'Employee';
+  String get userEmail => _user?['email']?.toString() ?? '';
   String get userRole => _user?['role_name']?.toString() ?? 'User';
   int? get employeeId => _user?['employee_id'] is int ? _user!['employee_id'] as int : null;
 
