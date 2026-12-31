@@ -5,6 +5,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.os.Looper
 import androidx.compose.foundation.BorderStroke
@@ -126,6 +128,165 @@ private fun createPinDrawable(context: Context, label: String, fillColor: Int): 
     return BitmapDrawable(context.resources, bmp)
 }
 
+private fun createLiveRiderDrawable(
+    context: Context,
+    vehicleType: String,
+    employeeName: String,
+): BitmapDrawable {
+    val d = context.resources.displayMetrics.density
+    val firstName = employeeName.trim().split(Regex("\\s+")).firstOrNull()?.take(12).orEmpty().ifEmpty { "Live" }
+
+    val namePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = android.graphics.Color.WHITE
+        textSize = 10.5f * d
+        isFakeBoldText = true
+        textAlign = Paint.Align.CENTER
+    }
+    val pillW = (namePaint.measureText(firstName) + 16f * d).coerceAtLeast(44f * d)
+    val pillH = 19f * d
+    val haloRadius = 24f * d
+    val badgeRadius = 18f * d
+    val gap = 4f * d
+
+    val widthPx = maxOf(pillW, haloRadius * 2f).toInt().coerceAtLeast(64)
+    val heightPx = (pillH + gap + haloRadius * 2f).toInt().coerceAtLeast(80)
+    val bmp = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bmp)
+    val cx = widthPx / 2f
+
+    // 1. Name Pill
+    val pillRect = RectF(cx - pillW / 2f, 0f, cx + pillW / 2f, pillH)
+    val pillBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0F172A.toInt() }
+    val pillBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x66FFFFFF
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * d
+    }
+    canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillBgPaint)
+    canvas.drawRoundRect(pillRect, pillH / 2f, pillH / 2f, pillBorderPaint)
+    val pillTextY = pillH / 2f - (namePaint.descent() + namePaint.ascent()) / 2f
+    canvas.drawText(firstName, cx, pillTextY, namePaint)
+
+    // 2. Pulsing Halo & White Circle Badge
+    val cy = pillH + gap + haloRadius
+    val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x482563EB }
+    canvas.drawCircle(cx, cy, haloRadius, haloPaint)
+
+    val badgeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.WHITE }
+    val badgeBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF2563EB.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.5f * d
+    }
+    canvas.drawCircle(cx, cy, badgeRadius, badgeBg)
+    canvas.drawCircle(cx, cy, badgeRadius, badgeBorder)
+
+    // 3. Rider / Driver Doodle inside badge
+    val vt = vehicleType.lowercase(Locale.US)
+    val is2W = vt.contains("2w")
+    val isEv = vt.startsWith("ev_")
+    val s = badgeRadius / 18f
+
+    val wheelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1E293B.toInt() }
+    val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0284C7.toInt() }
+    val darkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF0F172A.toInt()
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    if (is2W) {
+        // Wheels
+        canvas.drawCircle(cx - 7.5f * s, cy + 7.5f * s, 3.2f * s, wheelPaint)
+        canvas.drawCircle(cx + 7.5f * s, cy + 7.5f * s, 3.2f * s, wheelPaint)
+        // Scooter frame & handlebar
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF0284C7.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 2.4f * s
+            strokeCap = Paint.Cap.ROUND
+        }
+        val frame = Path().apply {
+            moveTo(cx - 7.5f * s, cy + 7.5f * s)
+            lineTo(cx - 2f * s, cy + 2f * s)
+            lineTo(cx + 5f * s, cy + 2f * s)
+            lineTo(cx + 7.5f * s, cy + 7.5f * s)
+            moveTo(cx + 3f * s, cy - 3f * s)
+            lineTo(cx + 6.5f * s, cy + 2f * s)
+        }
+        canvas.drawPath(frame, framePaint)
+        // Rider torso + arms
+        val riderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF1E293B.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 2.5f * s
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val rider = Path().apply {
+            moveTo(cx - 2f * s, cy - 4.5f * s)
+            lineTo(cx - 3.5f * s, cy + 1.5f * s)
+            lineTo(cx + 1f * s, cy + 1.5f * s)
+            moveTo(cx - 2f * s, cy - 3.5f * s)
+            lineTo(cx + 3.5f * s, cy - 2f * s)
+        }
+        canvas.drawPath(rider, riderPaint)
+        // Head & orange helmet
+        canvas.drawCircle(cx - 1.5f * s, cy - 8f * s, 2.9f * s, darkPaint)
+        val helmetPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFF97316.toInt() }
+        canvas.drawArc(
+            RectF(cx - 4.6f * s, cy - 11.2f * s, cx + 1.6f * s, cy - 5.2f * s),
+            180f,
+            180f,
+            true,
+            helmetPaint,
+        )
+    } else {
+        // Car body
+        val carPath = Path().apply {
+            moveTo(cx - 11f * s, cy + 2f * s)
+            lineTo(cx - 8f * s, cy - 5f * s)
+            lineTo(cx + 4f * s, cy - 5f * s)
+            lineTo(cx + 8f * s, cy - 1f * s)
+            lineTo(cx + 11.5f * s, cy + 1f * s)
+            lineTo(cx + 11.5f * s, cy + 5.5f * s)
+            lineTo(cx - 11.5f * s, cy + 5.5f * s)
+            close()
+        }
+        canvas.drawPath(carPath, bodyPaint)
+        // Cabin window
+        val winPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFBAE6FD.toInt() }
+        val winPath = Path().apply {
+            moveTo(cx - 6.5f * s, cy - 0.5f * s)
+            lineTo(cx - 5f * s, cy - 3.8f * s)
+            lineTo(cx + 3f * s, cy - 3.8f * s)
+            lineTo(cx + 5.5f * s, cy - 0.5f * s)
+            close()
+        }
+        canvas.drawPath(winPath, winPaint)
+        // Driver silhouette inside window
+        canvas.drawCircle(cx - 1.5f * s, cy - 2.3f * s, 1.5f * s, darkPaint)
+        // Wheels
+        canvas.drawCircle(cx - 6f * s, cy + 6.5f * s, 2.9f * s, wheelPaint)
+        canvas.drawCircle(cx + 6f * s, cy + 6.5f * s, 2.9f * s, wheelPaint)
+    }
+
+    if (isEv) {
+        val evBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF16A34A.toInt() }
+        val evX = cx + badgeRadius * 0.72f
+        val evY = cy + badgeRadius * 0.72f
+        canvas.drawCircle(evX, evY, 5.5f * d, evBg)
+        val evStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = 1.2f * d
+        }
+        canvas.drawCircle(evX, evY, 5.5f * d, evStroke)
+    }
+
+    return BitmapDrawable(context.resources, bmp)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JourneyMapSheet(
@@ -140,6 +301,32 @@ fun JourneyMapSheet(
 
     var activeRecord by remember(record) { mutableStateOf(record) }
     var livePoint by remember(record.id) { mutableStateOf<GeoPoint?>(null) }
+    val targetLivePoint = if (activeRecord.isInProgressJourney) {
+        livePoint ?: activeRecord.journeyBreadcrumbs.lastOrNull()?.let { GeoPoint(it.lat, it.lng) }
+    } else null
+    var animatedLivePoint by remember(record.id) { mutableStateOf(targetLivePoint) }
+
+    LaunchedEffect(targetLivePoint) {
+        val target = targetLivePoint ?: run {
+            animatedLivePoint = null
+            return@LaunchedEffect
+        }
+        val start = animatedLivePoint ?: run {
+            animatedLivePoint = target
+            return@LaunchedEffect
+        }
+        if (start.latitude == target.latitude && start.longitude == target.longitude) return@LaunchedEffect
+        val steps = 16
+        for (step in 1..steps) {
+            val t = step / steps.toFloat()
+            val ease = 1f - (1f - t) * (1f - t) * (1f - t)
+            animatedLivePoint = GeoPoint(
+                start.latitude + (target.latitude - start.latitude) * ease,
+                start.longitude + (target.longitude - start.longitude) * ease,
+            )
+            delay(45L)
+        }
+    }
 
     val waypoints = remember(activeRecord, livePoint) {
         val base = if (activeRecord.journeyBreadcrumbs.size >= 2) {
@@ -414,16 +601,18 @@ fun JourneyMapSheet(
                                 },
                             )
                         }
-                        val currentLive = if (activeRecord.isInProgressJourney) {
-                            livePoint ?: activeRecord.journeyBreadcrumbs.lastOrNull()?.let { GeoPoint(it.lat, it.lng) }
-                        } else null
-                        if (currentLive != null) {
+                        val currentLive = animatedLivePoint
+                        if (currentLive != null && activeRecord.isInProgressJourney) {
                             mv.overlays.add(
                                 Marker(mv).apply {
                                     position = currentLive
-                                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                                    icon = createPinDrawable(context, "L", Color(0xFF2563EB).toArgb())
-                                    title = "Live Location"
+                                    setAnchor(Marker.ANCHOR_CENTER, 0.7f)
+                                    icon = createLiveRiderDrawable(
+                                        context,
+                                        activeRecord.vehicleType,
+                                        activeRecord.employeeName,
+                                    )
+                                    title = "${activeRecord.employeeName} (Live)"
                                 },
                             )
                         }
