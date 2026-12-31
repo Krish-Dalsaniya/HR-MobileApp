@@ -1,10 +1,12 @@
 package com.company.hr_mobile_app.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -51,10 +53,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.company.hr_mobile_app.config.ApiConfig
+import com.company.hr_mobile_app.data.network.ApiClient
+import com.company.hr_mobile_app.data.network.extractMapList
 import com.company.hr_mobile_app.data.network.parseJsonDynamic
 import com.company.hr_mobile_app.models.RegularizationRecord
+import com.company.hr_mobile_app.service.LocationService
 import com.company.hr_mobile_app.ui.theme.AppColors
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -118,27 +131,92 @@ private fun createPinDrawable(context: Context, label: String, fillColor: Int): 
 fun JourneyMapSheet(
     record: RegularizationRecord,
     onDismiss: () -> Unit,
+    api: ApiClient? = null,
+    isManagerView: Boolean = false,
+    isOwnTrip: Boolean = false,
 ) {
     val context = LocalContext.current
     val screenHeight = LocalConfiguration.current.screenHeightDp.dp
 
-    val waypoints = remember(record) {
-        if (record.journeyBreadcrumbs.size >= 2) {
-            record.journeyBreadcrumbs.map { GeoPoint(it.lat, it.lng) }
+    var activeRecord by remember(record) { mutableStateOf(record) }
+    var livePoint by remember(record.id) { mutableStateOf<GeoPoint?>(null) }
+
+    val waypoints = remember(activeRecord, livePoint) {
+        val base = if (activeRecord.journeyBreadcrumbs.size >= 2) {
+            activeRecord.journeyBreadcrumbs.map { GeoPoint(it.lat, it.lng) }
         } else {
             buildList {
-                if (record.startLat != null && record.startLng != null) {
-                    add(GeoPoint(record.startLat, record.startLng))
+                if (activeRecord.startLat != null && activeRecord.startLng != null) {
+                    add(GeoPoint(activeRecord.startLat!!, activeRecord.startLng!!))
                 }
-                if (record.endLat != null && record.endLng != null) {
-                    add(GeoPoint(record.endLat, record.endLng))
+                activeRecord.journeyBreadcrumbs.forEach { add(GeoPoint(it.lat, it.lng)) }
+                if (activeRecord.endLat != null && activeRecord.endLng != null) {
+                    add(GeoPoint(activeRecord.endLat!!, activeRecord.endLng!!))
                 }
             }
+        }
+        val lp = livePoint
+        if (activeRecord.isInProgressJourney && lp != null && (base.isEmpty() || base.last() != lp)) {
+            base + lp
+        } else {
+            base
         }
     }
 
     var routePoints by remember(waypoints) { mutableStateOf(waypoints) }
     var mapViewRef by remember { mutableStateOf<MapView?>(null) }
+
+    // Live GPS dot on own device while journey is In Progress
+    @SuppressLint("MissingPermission")
+    DisposableEffect(activeRecord.id, activeRecord.isInProgressJourney, isOwnTrip) {
+        if (!activeRecord.isInProgressJourney || !isOwnTrip || !LocationService.hasLocationPermission(context)) {
+            onDispose { }
+        } else {
+            val client = LocationServices.getFusedLocationProviderClient(context)
+            val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 4_000L)
+                .setMinUpdateDistanceMeters(5f)
+                .setMinUpdateIntervalMillis(3_000L)
+                .build()
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(res: LocationResult) {
+                    val loc = res.lastLocation ?: return
+                    val pt = GeoPoint(loc.latitude, loc.longitude)
+                    livePoint = pt
+                }
+            }
+            try {
+                client.requestLocationUpdates(req, callback, Looper.getMainLooper())
+            } catch (_: Exception) {
+            }
+            onDispose {
+                client.removeLocationUpdates(callback)
+            }
+        }
+    }
+
+    // Auto-poll backend every 15s while journey is In Progress (for HR/Admin & route updates)
+    LaunchedEffect(activeRecord.id, activeRecord.isInProgressJourney, api, isManagerView) {
+        if (!activeRecord.isInProgressJourney || api == null) return@LaunchedEffect
+        while (isActive && activeRecord.isInProgressJourney) {
+            delay(15_000L)
+            try {
+                val endpoint = if (isManagerView) ApiConfig.REGULARIZATIONS else ApiConfig.MY_REGULARIZATIONS
+                val res = api.get(endpoint)
+                val rows = extractMapList(res, listOf("data", "requests", "regularizations", "rows"))
+                val matched = rows.map { RegularizationRecord.fromMap(it) }
+                    .firstOrNull { it.id?.toString() == activeRecord.id?.toString() }
+                if (matched != null) {
+                    activeRecord = matched
+                    if (!isOwnTrip) {
+                        matched.journeyBreadcrumbs.lastOrNull()?.let { last ->
+                            livePoint = GeoPoint(last.lat, last.lng)
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     LaunchedEffect(waypoints) {
         if (waypoints.size < 2) return@LaunchedEffect
@@ -227,26 +305,43 @@ fun JourneyMapSheet(
                     Icon(Icons.Rounded.Close, contentDescription = "Close")
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Route Map", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = AppColors.TextPrimary)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Route Map", fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = AppColors.TextPrimary)
+                        if (activeRecord.isInProgressJourney) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = Color(0xFFDBEAFE),
+                                border = BorderStroke(1.dp, Color(0xFF93C5FD)),
+                            ) {
+                                Text(
+                                    text = "● LIVE",
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color(0xFF1D4ED8),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                    }
                     Text(
-                        text = "${record.startDestination.ifEmpty { "Start" }} → ${record.finalDestination.ifEmpty { "Destination" }}",
+                        text = "${activeRecord.startDestination.ifEmpty { "Start" }} → ${activeRecord.finalDestination.ifEmpty { "Destination" }}",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         fontSize = 11.5.sp,
                         color = AppColors.TextSecondary,
                     )
                 }
-                if (record.distanceKm != null) {
+                if (activeRecord.distanceKm != null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = Color(0xFFF0FDFA),
                         border = BorderStroke(1.dp, Color(0xFF99F6E4)),
                     ) {
                         Text(
-                            text = if (record.reimbursementAmount != null) {
-                                String.format(Locale.US, "%.2f km • ₹%.2f", record.distanceKm, record.reimbursementAmount)
+                            text = if (activeRecord.reimbursementAmount != null) {
+                                String.format(Locale.US, "%.2f km • ₹%.2f", activeRecord.distanceKm, activeRecord.reimbursementAmount)
                             } else {
-                                String.format(Locale.US, "%.2f km", record.distanceKm)
+                                String.format(Locale.US, "%.2f km", activeRecord.distanceKm)
                             },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold,
@@ -299,23 +394,36 @@ fun JourneyMapSheet(
                             }
                             mv.overlays.add(line)
                         }
-                        if (record.startLat != null && record.startLng != null) {
+                        if (activeRecord.startLat != null && activeRecord.startLng != null) {
                             mv.overlays.add(
                                 Marker(mv).apply {
-                                    position = GeoPoint(record.startLat, record.startLng)
+                                    position = GeoPoint(activeRecord.startLat!!, activeRecord.startLng!!)
                                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                                     icon = createPinDrawable(context, "S", Color(0xFF16A34A).toArgb())
                                     title = "Start"
                                 },
                             )
                         }
-                        if (record.endLat != null && record.endLng != null) {
+                        if (activeRecord.endLat != null && activeRecord.endLng != null) {
                             mv.overlays.add(
                                 Marker(mv).apply {
-                                    position = GeoPoint(record.endLat, record.endLng)
+                                    position = GeoPoint(activeRecord.endLat!!, activeRecord.endLng!!)
                                     setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                                     icon = createPinDrawable(context, "E", Color(0xFFE11D48).toArgb())
                                     title = "End"
+                                },
+                            )
+                        }
+                        val currentLive = if (activeRecord.isInProgressJourney) {
+                            livePoint ?: activeRecord.journeyBreadcrumbs.lastOrNull()?.let { GeoPoint(it.lat, it.lng) }
+                        } else null
+                        if (currentLive != null) {
+                            mv.overlays.add(
+                                Marker(mv).apply {
+                                    position = currentLive
+                                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                                    icon = createPinDrawable(context, "L", Color(0xFF2563EB).toArgb())
+                                    title = "Live Location"
                                 },
                             )
                         }
@@ -370,6 +478,12 @@ fun JourneyMapSheet(
                     Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFFF43F5E)))
                     Spacer(Modifier.width(5.dp))
                     Text("End", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    if (activeRecord.isInProgressJourney) {
+                        Spacer(Modifier.width(10.dp))
+                        Box(Modifier.size(9.dp).clip(CircleShape).background(Color(0xFF3B82F6)))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Live", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 

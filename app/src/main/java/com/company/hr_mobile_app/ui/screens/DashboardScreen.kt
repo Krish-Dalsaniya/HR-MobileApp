@@ -477,9 +477,9 @@ private fun MobileHeroCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (auth.isHrOrAdmin) {
-                    HeroStat("Present", "${stats.activePresent}", onOpenAttendance, Modifier.weight(1f))
+                    HeroStat("Total Staff", "${stats.total}", onOpenAttendance, Modifier.weight(1f))
                     HeroStatDivider()
-                    HeroStat("Late", "${stats.late}", onOpenAttendance, Modifier.weight(1f))
+                    HeroStat("Clocked In", "${stats.activePresent}", onOpenAttendance, Modifier.weight(1f))
                     HeroStatDivider()
                     HeroStat("Rate", "${stats.rate}%", onOpenAttendance, Modifier.weight(1f))
                     HeroStatDivider()
@@ -910,7 +910,10 @@ private fun RecentLeavesCard(
     isManager: Boolean,
     onClick: () -> Unit,
 ) {
-    val recent = leaveRequests.take(3)
+    val nonPending = leaveRequests.filter {
+        !it["status"].asStringOrEmpty().equals("pending", ignoreCase = true)
+    }
+    val recent = nonPending.take(3)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
@@ -930,18 +933,18 @@ private fun RecentLeavesCard(
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isManager) "Recent Leave Applications" else "My Recent Leaves",
+                        text = if (isManager) "Recent Leave Decisions" else "My Leave History",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.ExtraBold,
                         color = AppColors.TextPrimary,
                     )
                     Text(
-                        text = if (isManager) "Latest leave activity across the team" else "Your recent leave history",
+                        text = if (isManager) "Approved & rejected leaves across the team" else "Your approved & rejected leaves",
                         fontSize = 11.sp,
                         color = AppColors.TextSecondary,
                     )
                 }
-                PillBadge("${leaveRequests.size} total", Color(0xFFFEF3C7), Color(0xFFB45309))
+                PillBadge("${nonPending.size} total", Color(0xFFFEF3C7), Color(0xFFB45309))
             }
             Spacer(Modifier.height(12.dp))
             if (recent.isEmpty()) {
@@ -951,7 +954,7 @@ private fun RecentLeavesCard(
                         .padding(vertical = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("No leave applications found", fontSize = 12.sp, color = AppColors.TextSecondary)
+                    Text("No recent leave decisions", fontSize = 12.sp, color = AppColors.TextSecondary)
                 }
             } else {
                 recent.forEachIndexed { idx, r ->

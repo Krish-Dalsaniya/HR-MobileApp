@@ -62,6 +62,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.company.hr_mobile_app.data.network.ApiClient
 import com.company.hr_mobile_app.models.OooVehicleType
 import com.company.hr_mobile_app.models.RegularizationRecord
 import com.company.hr_mobile_app.models.RegularizationType
@@ -81,6 +82,8 @@ fun RegularizationDetailSheet(
     isManager: Boolean,
     canWithdraw: Boolean,
     onDismiss: () -> Unit,
+    api: ApiClient? = null,
+    isOwnTrip: Boolean = false,
     onStatusAction: (suspend (RegularizationRecord, String, String) -> Unit)? = null,
     onWithdraw: (suspend (RegularizationRecord) -> Unit)? = null,
     onStartJourney: (suspend (RegularizationRecord) -> Unit)? = null,
@@ -473,7 +476,13 @@ fun RegularizationDetailSheet(
     }
 
     if (showMapSheet) {
-        JourneyMapSheet(record = record, onDismiss = { showMapSheet = false })
+        JourneyMapSheet(
+            record = record,
+            onDismiss = { showMapSheet = false },
+            api = api,
+            isManagerView = isManager,
+            isOwnTrip = isOwnTrip,
+        )
     }
 }
 

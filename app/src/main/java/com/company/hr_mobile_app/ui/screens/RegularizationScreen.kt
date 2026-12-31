@@ -195,7 +195,8 @@ fun RegularizationScreen(
                                 val email = row["email"].asStringOrEmpty().trim()
                                 name.isNotEmpty() &&
                                     !name.equals("Admin User", ignoreCase = true) &&
-                                    !email.equals("admin@example.com", ignoreCase = true)
+                                    !email.equals("admin@example.com", ignoreCase = true) &&
+                                    !email.equals("kd@example.com", ignoreCase = true)
                             }
                             .map { (it["full_name"] ?: it["name"]).asStringOrEmpty().trim() }
                             .distinct()
@@ -252,6 +253,7 @@ fun RegularizationScreen(
         busyJourneyId = record.id
         try {
             val loc = LocationService.captureCurrentLocation(context)
+            JourneyTrackingService.flushPending(context, api, record.id?.toString())
             api.post(
                 ApiConfig.endJourney(record.id),
                 body = mapOf("lat" to loc.lat, "lng" to loc.lng, "address" to loc.address),
@@ -690,11 +692,14 @@ fun RegularizationScreen(
     }
     detailRecord?.let { rec ->
         val canWithdraw = isSuperAdmin || (!showTeam && rec.isPending)
+        val isOwnTrip = !showTeam || rec.employeeEmail.equals(auth.userEmail, ignoreCase = true)
         RegularizationDetailSheet(
             record = rec,
             isManager = showTeam,
             canWithdraw = canWithdraw,
             onDismiss = { detailRecord = null },
+            api = api,
+            isOwnTrip = isOwnTrip,
             onStatusAction = { r, st, rem -> updateStatus(r, st, rem) },
             onWithdraw = { r -> withdrawRequest(r) },
             onStartJourney = { r -> startJourney(r) },
