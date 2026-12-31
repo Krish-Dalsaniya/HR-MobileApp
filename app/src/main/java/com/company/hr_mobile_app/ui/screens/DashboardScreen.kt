@@ -101,6 +101,7 @@ private data class DashboardStats(
     val pendingRegs: List<Map<String, Any?>>,
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     api: ApiClient,

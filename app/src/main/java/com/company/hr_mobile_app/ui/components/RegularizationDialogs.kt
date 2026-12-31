@@ -62,8 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.company.hr_mobile_app.models.OooVehicleType
 import com.company.hr_mobile_app.models.RegularizationRecord
 import com.company.hr_mobile_app.models.RegularizationType
+import com.company.hr_mobile_app.models.parseVehicleType
 import com.company.hr_mobile_app.service.LocationPermissionRequiredException
 import com.company.hr_mobile_app.service.LocationService
 import com.company.hr_mobile_app.ui.theme.AppColors
@@ -251,9 +253,24 @@ fun RegularizationDetailSheet(
                                 RegRowDivider()
                                 RegInfoRow("End GPS", record.endAddress)
                             }
+                            if (record.vehicleType.isNotEmpty()) {
+                                RegRowDivider()
+                                RegInfoRow(
+                                    "Vehicle",
+                                    if (record.ratePerKm != null) {
+                                        String.format(Locale.US, "%s (₹%.2f/km)", record.vehicleTypeLabel, record.ratePerKm)
+                                    } else {
+                                        record.vehicleTypeLabel
+                                    },
+                                )
+                            }
                             if (record.distanceKm != null) {
                                 RegRowDivider()
                                 RegInfoRow("Distance", String.format(Locale.US, "%.2f km", record.distanceKm))
+                            }
+                            if (record.reimbursementAmount != null) {
+                                RegRowDivider()
+                                RegInfoRow("Reimb.", String.format(Locale.US, "₹%.2f", record.reimbursementAmount))
                             }
                         }
 
@@ -531,6 +548,7 @@ fun ApplyRegularizationSheet(
     var assignedBy by remember { mutableStateOf("") }
     var startDest by remember { mutableStateOf("") }
     var finalDest by remember { mutableStateOf("") }
+    var selectedVehicleType by remember { mutableStateOf<OooVehicleType?>(null) }
     var capturingStartGps by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
 
@@ -539,6 +557,7 @@ fun ApplyRegularizationSheet(
     var showFromTimePicker by remember { mutableStateOf(false) }
     var showToTimePicker by remember { mutableStateOf(false) }
     var showAssignedBySheet by remember { mutableStateOf(false) }
+    var showVehicleSheet by remember { mutableStateOf(false) }
 
     fun fmtTime(h: Int, m: Int) = String.format(Locale.US, "%02d:%02d", h, m)
 
@@ -791,6 +810,29 @@ fun ApplyRegularizationSheet(
 
             if (isOutOfOffice) {
                 Spacer(Modifier.height(12.dp))
+                Surface(
+                    onClick = { showVehicleSheet = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = AppColors.InputFill,
+                    border = BorderStroke(1.dp, AppColors.InputBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Vehicle Type *", fontSize = 11.sp, color = AppColors.TextSecondary)
+                            Text(
+                                text = selectedVehicleType?.pickerLabel ?: "Select vehicle type...",
+                                fontSize = 13.5.sp,
+                                color = if (selectedVehicleType == null) AppColors.TextSecondary else AppColors.TextPrimary,
+                            )
+                        }
+                        Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = null, tint = AppColors.TextSecondary)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
                 if (employeeNames.isNotEmpty()) {
                     Surface(
                         onClick = { showAssignedBySheet = true },
@@ -853,6 +895,10 @@ fun ApplyRegularizationSheet(
                                 validationError = "Please enter Final Destination."
                                 return@Button
                             }
+                            if (selectedVehicleType == null) {
+                                validationError = "Please select a Vehicle Type."
+                                return@Button
+                            }
                         }
                         if (reason.trim().isEmpty()) {
                             validationError = if (isOutOfOffice) "Please enter a purpose." else "Please enter a reason."
@@ -867,6 +913,7 @@ fun ApplyRegularizationSheet(
                                 put("request_type", selectedType.apiValue)
                                 put("start_destination", startDest.trim())
                                 put("final_destination", finalDest.trim())
+                                put("vehicle_type", selectedVehicleType!!.apiValue)
                                 put("reason", reason.trim())
                                 if (assignedBy.trim().isNotEmpty()) put("assigned_by", assignedBy.trim())
                             }
@@ -920,6 +967,19 @@ fun ApplyRegularizationSheet(
             options = employeeNames.map { MobileOption<String?>(it, it) },
             onDismiss = { showAssignedBySheet = false },
             onSelected = { assignedBy = it ?: "" },
+        )
+    }
+    if (showVehicleSheet) {
+        MobileOptionBottomSheet(
+            title = "Vehicle Type",
+            includeAllOption = false,
+            selectedValue = selectedVehicleType?.apiValue,
+            options = OooVehicleType.entries.map { MobileOption<String?>(it.apiValue, it.pickerLabel) },
+            onDismiss = { showVehicleSheet = false },
+            onSelected = { key ->
+                selectedVehicleType = parseVehicleType(key)
+                validationError = null
+            },
         )
     }
 }

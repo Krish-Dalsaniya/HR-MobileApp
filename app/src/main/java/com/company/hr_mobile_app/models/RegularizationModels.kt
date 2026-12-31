@@ -27,6 +27,27 @@ fun parseRegularizationType(raw: String?): RegularizationType {
     }
 }
 
+enum class OooVehicleType(
+    val apiValue: String,
+    val label: String,
+    val defaultRatePerKm: Double,
+) {
+    PETROL_4W("petrol_4w", "Petrol 4 Wheeler", 3.0),
+    DIESEL_4W("diesel_4w", "Diesel 4 Wheeler", 2.5),
+    PETROL_2W("petrol_2w", "Petrol 2 Wheeler", 3.0),
+    EV_4W("ev_4w", "EV 4 Wheeler", 2.5),
+    EV_2W("ev_2w", "EV 2 Wheeler", 2.0),
+    ;
+
+    val pickerLabel: String
+        get() = "$label (₹${if (defaultRatePerKm % 1.0 == 0.0) defaultRatePerKm.toInt() else defaultRatePerKm}/km)"
+}
+
+fun parseVehicleType(raw: String?): OooVehicleType? {
+    val key = (raw ?: "").trim().lowercase(Locale.US)
+    return OooVehicleType.entries.firstOrNull { it.apiValue == key }
+}
+
 data class LatLngPoint(
     val lat: Double,
     val lng: Double,
@@ -59,9 +80,13 @@ data class RegularizationRecord(
     val endLat: Double? = null,
     val endLng: Double? = null,
     val journeyBreadcrumbs: List<LatLngPoint> = emptyList(),
+    val vehicleType: String = "",
+    val ratePerKm: Double? = null,
     val distanceKm: Double? = null,
     val reimbursementAmount: Double? = null,
 ) {
+    val vehicleTypeLabel: String
+        get() = parseVehicleType(vehicleType)?.label ?: vehicleType
     val hasGpsCoordinates: Boolean
         get() = (startLat != null && startLng != null) ||
             (endLat != null && endLng != null) ||
@@ -187,6 +212,8 @@ data class RegularizationRecord(
                 endLat = map["end_lat"]?.toString()?.toDoubleOrNull(),
                 endLng = map["end_lng"]?.toString()?.toDoubleOrNull(),
                 journeyBreadcrumbs = breadcrumbs,
+                vehicleType = map["vehicle_type"].asStringOrEmpty(),
+                ratePerKm = map["rate_per_km"]?.toString()?.toDoubleOrNull(),
                 distanceKm = map["distance_km"]?.toString()?.toDoubleOrNull(),
                 reimbursementAmount = map["reimbursement_amount"]?.toString()?.toDoubleOrNull(),
             )

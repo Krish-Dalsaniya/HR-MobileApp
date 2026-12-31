@@ -10,7 +10,7 @@ object ApiConfig {
      */
     val defaultBaseUrl: String
         get() = if (BuildConfig.DEBUG) {
-            "http://10.0.2.2:3000/api"
+            "https://internal.crudexcontrols.com/api"
         } else {
             "https://internal.crudexcontrols.com/api"
         }

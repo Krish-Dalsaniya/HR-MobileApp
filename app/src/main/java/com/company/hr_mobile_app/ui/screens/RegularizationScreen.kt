@@ -189,8 +189,15 @@ fun RegularizationScreen(
                     try {
                         val empRes = api.get(ApiConfig.EMPLOYEES)
                         val empRows = extractMapList(empRes, listOf("data", "employees", "rows"))
-                        val names = empRows.map { (it["full_name"] ?: it["name"]).asStringOrEmpty() }
-                            .filter { it.isNotEmpty() }
+                        val names = empRows
+                            .filter { row ->
+                                val name = (row["full_name"] ?: row["name"]).asStringOrEmpty().trim()
+                                val email = row["email"].asStringOrEmpty().trim()
+                                name.isNotEmpty() &&
+                                    !name.equals("Admin User", ignoreCase = true) &&
+                                    !email.equals("admin@example.com", ignoreCase = true)
+                            }
+                            .map { (it["full_name"] ?: it["name"]).asStringOrEmpty().trim() }
                             .distinct()
                             .sorted()
                         if (names.isNotEmpty()) employeeNames = names
@@ -543,8 +550,9 @@ fun RegularizationScreen(
                                         if (rec.isOutOfOffice && (rec.startDestination.isNotEmpty() || rec.finalDestination.isNotEmpty())) {
                                             Spacer(Modifier.height(6.dp))
                                             val distStr = rec.distanceKm?.let { String.format(Locale.US, " • %.2f km", it) } ?: ""
+                                            val reimbStr = rec.reimbursementAmount?.let { String.format(Locale.US, " • ₹%.2f", it) } ?: ""
                                             Text(
-                                                text = "${rec.startDestination.ifEmpty { "Start" }} → ${rec.finalDestination.ifEmpty { "Destination" }}$distStr",
+                                                text = "${rec.startDestination.ifEmpty { "Start" }} → ${rec.finalDestination.ifEmpty { "Destination" }}$distStr$reimbStr",
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                                 fontSize = 12.sp,

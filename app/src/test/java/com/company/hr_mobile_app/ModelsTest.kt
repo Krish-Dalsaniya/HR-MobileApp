@@ -150,11 +150,18 @@ class ModelsTest {
                 "journey_status" to "Planned",
                 "start_lat" to 22.3072,
                 "start_lng" to 73.1812,
+                "vehicle_type" to "diesel_4w",
+                "rate_per_km" to 2.5,
+                "distance_km" to 10.0,
+                "reimbursement_amount" to 25.0,
                 "reason" to "Client visit",
             ),
         )
         assertTrue(ooo.isOutOfOffice)
         assertTrue(ooo.isPlannedJourney)
         assertTrue(ooo.hasGpsCoordinates)
+        assertEquals("Diesel 4 Wheeler", ooo.vehicleTypeLabel)
+        assertEquals(2.5, ooo.ratePerKm!!, 0.001)
+        assertEquals(25.0, ooo.reimbursementAmount!!, 0.001)
     }
 }

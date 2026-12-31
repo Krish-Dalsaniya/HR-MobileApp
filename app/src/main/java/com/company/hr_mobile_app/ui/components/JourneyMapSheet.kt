@@ -243,7 +243,11 @@ fun JourneyMapSheet(
                         border = BorderStroke(1.dp, Color(0xFF99F6E4)),
                     ) {
                         Text(
-                            text = String.format(Locale.US, "%.2f km", record.distanceKm),
+                            text = if (record.reimbursementAmount != null) {
+                                String.format(Locale.US, "%.2f km • ₹%.2f", record.distanceKm, record.reimbursementAmount)
+                            } else {
+                                String.format(Locale.US, "%.2f km", record.distanceKm)
+                            },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.ExtraBold,
                             color = Color(0xFF0F766E),
